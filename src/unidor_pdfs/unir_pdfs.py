@@ -14,6 +14,7 @@ from unidor_pdfs.pdf_compression import optimize_pdf_images
 from unidor_pdfs.markdown_converter import (
     convert_pdfs_to_markdown as convert_pdf_files_to_markdown,
 )
+from unidor_pdfs.pdf_sharpening import DEFAULT_SHARPENING_LEVEL, sharpen_pdfs
 from unidor_pdfs.version_utils import is_newer_version
 from unidor_pdfs.update_manager import (
     download_update,
@@ -134,8 +135,24 @@ class PDFMergerApp:
         )
         self.btn_merge.pack(fill="x")
 
+        # Fila de conversiones (Nitidez / Markdown)
+        self.tools_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
+        self.tools_frame.pack(fill="x", pady=(8, 0))
+
+        self.btn_sharpen = ctk.CTkButton(
+            self.tools_frame,
+            text="Mejorar nitidez",
+            font=ctk.CTkFont(size=13, weight="bold"),
+            fg_color="#0f766e",
+            hover_color="#115e59",
+            corner_radius=8,
+            height=38,
+            command=self.start_sharpening_workflow,
+        )
+        self.btn_sharpen.pack(side="left", fill="x", expand=True, padx=(0, 5))
+
         self.btn_markdown = ctk.CTkButton(
-            self.main_frame,
+            self.tools_frame,
             text="Convertir a Markdown",
             font=ctk.CTkFont(size=13, weight="bold"),
             fg_color="#7c3aed",
@@ -144,7 +161,7 @@ class PDFMergerApp:
             height=38,
             command=self.start_markdown_workflow,
         )
-        self.btn_markdown.pack(fill="x", pady=(8, 0))
+        self.btn_markdown.pack(side="right", fill="x", expand=True, padx=(5, 0))
 
         self.version_label = ctk.CTkLabel(
             self.main_frame,
@@ -745,49 +762,87 @@ class PDFMergerApp:
     def end_drag(self, _event):
         self.drag_widget = None
 
-    def pedir_nivel_compresion(self):
+    def _ask_option(self, title, prompt, options, default, note=None):
+        """Muestra una lista de opciones y devuelve la elegida, o ``None``."""
         dialog = ctk.CTkToplevel(self.root)
-        dialog.title("Nivel de Compresión")
+        dialog.title(title)
         dialog.geometry("380x300")
         dialog.resizable(False, False)
         dialog.transient(self.root)
         dialog.grab_set()
 
-        ctk.CTkLabel(dialog, text="Selecciona el nivel de compresión:", font=ctk.CTkFont(size=14, weight="bold")).pack(pady=15)
+        ctk.CTkLabel(
+            dialog, text=prompt, font=ctk.CTkFont(size=14, weight="bold")
+        ).pack(pady=15)
 
-        seleccion = ctk.StringVar(value="medio")
+        selection = ctk.StringVar(value=default)
+        for text, value in options:
+            ctk.CTkRadioButton(
+                dialog,
+                text=text,
+                variable=selection,
+                value=value,
+                font=ctk.CTkFont(size=12),
+            ).pack(anchor="w", padx=40, pady=5)
 
-        options = [
-            ("Sin compresión (Máxima calidad)", "ninguna"),
-            ("Compresión baja (Calidad alta)", "baja"),
-            ("Compresión media (Recomendado)", "medio"),
-            ("Compresión alta (reduce resolución y calidad)", "alta")
-        ]
+        if note:
+            ctk.CTkLabel(
+                dialog,
+                text=note,
+                font=ctk.CTkFont(size=11),
+                text_color=("gray40", "gray65"),
+                justify="left",
+                wraplength=300,
+            ).pack(anchor="w", padx=40, pady=(10, 0))
 
-        for text, val in options:
-            rb = ctk.CTkRadioButton(dialog, text=text, variable=seleccion, value=val, font=ctk.CTkFont(size=12))
-            rb.pack(anchor="w", padx=40, pady=5)
+        result = {"value": None}
 
-        resultado = {"nivel": None}
-
-        def confirmar():
-            resultado["nivel"] = seleccion.get()
+        def confirm():
+            result["value"] = selection.get()
             dialog.destroy()
 
-        btn_aceptar = ctk.CTkButton(
-            dialog, 
-            text="Aceptar", 
-            command=confirmar, 
-            fg_color="#16a34a", 
-            hover_color="#15803d", 
+        ctk.CTkButton(
+            dialog,
+            text="Aceptar",
+            command=confirm,
+            fg_color="#16a34a",
+            hover_color="#15803d",
             height=35,
-            font=ctk.CTkFont(size=13, weight="bold")
-        )
-        btn_aceptar.pack(pady=20)
-        
+            font=ctk.CTkFont(size=13, weight="bold"),
+        ).pack(pady=20)
+
         self._center_dialog(dialog, self.root, 380, 300)
         dialog.wait_window()
-        return resultado["nivel"]
+        return result["value"]
+
+    def pedir_nivel_compresion(self):
+        return self._ask_option(
+            "Nivel de Compresión",
+            "Selecciona el nivel de compresión:",
+            [
+                ("Sin compresión (Máxima calidad)", "ninguna"),
+                ("Compresión baja (Calidad alta)", "baja"),
+                ("Compresión media (Recomendado)", "medio"),
+                ("Compresión alta (reduce resolución y calidad)", "alta"),
+            ],
+            default="medio",
+        )
+
+    def ask_sharpening_level(self):
+        return self._ask_option(
+            "Mejorar nitidez",
+            "Selecciona el filtro para el texto:",
+            [
+                ("Suave: bordes suavizados (Recomendado)", "suave"),
+                ("Blanco y negro: máximo contraste", "blanco_y_negro"),
+                ("Intenso: refuerza letra fina o tenue", "intenso"),
+            ],
+            default=DEFAULT_SHARPENING_LEVEL,
+            note=(
+                "Para PDF escaneados o hechos con capturas de pantalla. "
+                "Las fotografías y el texto digital no se modifican."
+            ),
+        )
 
     def start_processing_workflow(self):
         if not self.pdf_files:
@@ -829,6 +884,7 @@ class PDFMergerApp:
         self._center_dialog(progress_dialog, self.root, 360, 140)
 
         self.btn_merge.configure(state="disabled")
+        self.btn_sharpen.configure(state="disabled")
         self.btn_markdown.configure(state="disabled")
         self.btn_select.configure(state="disabled")
 
@@ -837,6 +893,127 @@ class PDFMergerApp:
             args=(output_file, nivel, es_unico_archivo, progress_dialog, progress_bar, lbl_percent), 
             daemon=True
         ).start()
+
+    def start_sharpening_workflow(self):
+        if not self.pdf_files:
+            self.show_message(
+                "Advertencia",
+                "No hay archivos PDF seleccionados para mejorar.",
+                kind="warning",
+            )
+            return
+
+        level = self.ask_sharpening_level()
+        if not level:
+            return
+        output_file = self._show_file_dialog(
+            "Guardar PDF mejorado como...", save=True
+        )
+        if not output_file:
+            return
+
+        progress_dialog = ctk.CTkToplevel(self.root)
+        progress_dialog.title("Mejorando nitidez...")
+        progress_dialog.geometry("360x140")
+        progress_dialog.resizable(False, False)
+        progress_dialog.transient(self.root)
+        progress_dialog.protocol("WM_DELETE_WINDOW", lambda: None)
+        progress_dialog.grab_set()
+        ctk.CTkLabel(
+            progress_dialog,
+            text="Mejorando la nitidez del texto...",
+            font=ctk.CTkFont(size=12),
+        ).pack(pady=15)
+        progress_bar = ctk.CTkProgressBar(progress_dialog, width=300)
+        progress_bar.pack(pady=5)
+        progress_bar.set(0)
+        progress_label = ctk.CTkLabel(
+            progress_dialog,
+            text="Preparando...",
+            font=ctk.CTkFont(size=12, weight="bold"),
+        )
+        progress_label.pack(pady=5)
+        self._center_dialog(progress_dialog, self.root, 360, 140)
+
+        self.btn_merge.configure(state="disabled")
+        self.btn_sharpen.configure(state="disabled")
+        self.btn_markdown.configure(state="disabled")
+        self.btn_select.configure(state="disabled")
+        self.btn_remove.configure(state="disabled")
+        self.btn_clear.configure(state="disabled")
+
+        threading.Thread(
+            target=self.sharpen_pdf_files,
+            args=(
+                tuple(self.pdf_files),
+                output_file,
+                level,
+                progress_dialog,
+                progress_bar,
+                progress_label,
+            ),
+            daemon=True,
+        ).start()
+
+    def sharpen_pdf_files(
+        self,
+        pdf_files,
+        output_file,
+        level,
+        progress_dialog,
+        progress_bar,
+        progress_label,
+    ):
+        def report_progress(page, total):
+            self.root.after(
+                0,
+                lambda: (
+                    progress_bar.set(page / total),
+                    progress_label.configure(text=f"Página {page} de {total}"),
+                ),
+            )
+
+        try:
+            improved, total = sharpen_pdfs(
+                pdf_files, output_file, level, report_progress
+            )
+        except Exception as error:
+            self.root.after(
+                0,
+                lambda message=str(error): self._finish_sharpening(
+                    progress_dialog,
+                    "Error",
+                    f"No se pudo mejorar la nitidez del PDF:\n{message}",
+                    "error",
+                ),
+            )
+            return
+
+        if improved:
+            title, kind = "Éxito", "info"
+            message = f"Páginas mejoradas: {improved} de {total}."
+        else:
+            title, kind = "Sin cambios", "warning"
+            message = (
+                "No se encontró texto escaneado que mejorar; "
+                "las páginas se guardaron como estaban."
+            )
+        self.root.after(
+            0,
+            lambda: self._finish_sharpening(
+                progress_dialog,
+                title,
+                f"{message}\nGuardado en:\n{output_file}",
+                kind,
+            ),
+        )
+
+    def _finish_sharpening(self, progress_dialog, title, message, kind):
+        progress_dialog.destroy()
+        self.show_message(title, message, kind=kind)
+        if kind != "error":
+            self.clear_list()
+        self.reset_ui()
 
     def start_markdown_workflow(self):
         if not self.pdf_files:
@@ -874,6 +1051,7 @@ class PDFMergerApp:
         self._center_dialog(progress_dialog, self.root, 360, 120)
 
         self.btn_merge.configure(state="disabled")
+        self.btn_sharpen.configure(state="disabled")
         self.btn_markdown.configure(state="disabled")
         self.btn_select.configure(state="disabled")
         self.btn_remove.configure(state="disabled")
@@ -994,6 +1172,7 @@ class PDFMergerApp:
 
     def reset_ui(self):
         self.btn_merge.configure(state="normal")
+        self.btn_sharpen.configure(state="normal")
         self.btn_markdown.configure(state="normal")
         self.btn_select.configure(state="normal")
         self.btn_remove.configure(state="normal")
