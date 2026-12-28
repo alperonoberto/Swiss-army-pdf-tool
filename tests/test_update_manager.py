@@ -2,9 +2,11 @@ import hashlib
 import io
 import json
 import os
+import ssl
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -68,6 +70,34 @@ class ReleaseAssetTests(unittest.TestCase):
         with self.assertRaises(UpdateError):
             select_release_asset(release, system="Linux", machine="x86_64")
 
+    def test_accepts_asset_url_after_repository_rename(self):
+        name = "unir_pdfs-windows-amd64.exe"
+        for repository in ("unidor_pdfs", "Swiss-army-pdf-tool", "otro-nombre"):
+            with self.subTest(repository=repository):
+                url = (
+                    f"https://github.com/alperonoberto/{repository}/"
+                    f"releases/download/v1.1.5/{name}"
+                )
+                asset = select_release_asset(
+                    self.make_release(name, url), system="Windows", machine="AMD64"
+                )
+                self.assertEqual(asset.url, url)
+
+    def test_rejects_suspicious_github_urls(self):
+        name = "unir_pdfs-linux-amd64"
+        for url in (
+            f"http://github.com/alperonoberto/unidor_pdfs/releases/download/v1/{name}",
+            f"https://github.com/otra-cuenta/unidor_pdfs/releases/download/v1/{name}",
+            f"https://github.com/alperonoberto/../releases/download/v1/{name}",
+            f"https://github.com/alperonoberto/unidor_pdfs/raw/main/{name}",
+            f"https://github.com:8443/alperonoberto/x/releases/download/v1/{name}",
+            f"https://github.com@example.com/alperonoberto/x/releases/download/v1/{name}",
+        ):
+            with self.subTest(url=url), self.assertRaises(UpdateError):
+                select_release_asset(
+                    self.make_release(name, url), system="Linux", machine="x86_64"
+                )
+
     def test_rejects_unsupported_integrity_digest(self):
         release = self.make_release("unir_pdfs-linux-amd64")
         release["assets"][0]["digest"] = "md5:" + "a" * 32
@@ -76,13 +106,73 @@ class ReleaseAssetTests(unittest.TestCase):
 
 
 class LatestReleaseTests(unittest.TestCase):
+    ASSETS = [{"name": "unir_pdfs-windows-amd64.exe"}]
+
+    def setUp(self):
+        for function, value in (("system", "Windows"), ("machine", "AMD64")):
+            patcher = patch(
+                f"unidor_pdfs.update_manager.platform.{function}", return_value=value
+            )
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_ignores_releases_whose_executables_are_not_uploaded_yet(self):
+        releases = [
+            {"tag_name": "v1.1.6", "assets": []},
+            {"tag_name": "v1.1.5", "assets": self.ASSETS},
+        ]
+        response = io.BytesIO(json.dumps(releases).encode("utf-8"))
+        with patch("unidor_pdfs.update_manager.urllib.request.urlopen", return_value=response):
+            self.assertEqual(latest_release()["tag_name"], "v1.1.5")
+
+    def test_retries_with_certifi_when_system_certificates_fail(self):
+        failure = urllib.error.URLError(
+            ssl.SSLCertVerificationError("certificate has expired")
+        )
+        releases = [{"tag_name": "v1.1.5", "assets": self.ASSETS}]
+        response = io.BytesIO(json.dumps(releases).encode("utf-8"))
+        with patch(
+            "unidor_pdfs.update_manager.urllib.request.urlopen",
+            side_effect=[failure, response],
+        ) as urlopen:
+            self.assertEqual(latest_release()["tag_name"], "v1.1.5")
+
+        context = urlopen.call_args.kwargs["context"]
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+        self.assertTrue(context.get_ca_certs())
+
+    def test_explains_certificate_errors_that_persist(self):
+        failure = urllib.error.URLError(
+            ssl.SSLCertVerificationError("certificate has expired")
+        )
+        with (
+            patch(
+                "unidor_pdfs.update_manager.urllib.request.urlopen",
+                side_effect=[failure, failure],
+            ),
+            self.assertRaisesRegex(urllib.error.URLError, "fecha y la hora"),
+        ):
+            latest_release()
+
+    def test_does_not_retry_other_network_errors(self):
+        with (
+            patch(
+                "unidor_pdfs.update_manager.urllib.request.urlopen",
+                side_effect=urllib.error.URLError("sin conexión"),
+            ) as urlopen,
+            self.assertRaises(urllib.error.URLError),
+        ):
+            latest_release()
+        self.assertEqual(urlopen.call_count, 1)
+
     def test_selects_latest_official_release_and_ignores_prereleases(self):
         releases = [
-            {"tag_name": "v1.0.9-beta", "assets": [], "prerelease": False},
-            {"tag_name": "v1.0.8", "assets": [], "prerelease": False},
-            {"tag_name": "v1.0.10-rc.1", "assets": [], "prerelease": True},
-            {"tag_name": "v9.0.0", "assets": [], "draft": True},
-            {"tag_name": "v1.0.9", "assets": [], "prerelease": False},
+            {"tag_name": "v1.0.9-beta", "assets": self.ASSETS, "prerelease": False},
+            {"tag_name": "v1.0.8", "assets": self.ASSETS, "prerelease": False},
+            {"tag_name": "v1.0.10-rc.1", "assets": self.ASSETS, "prerelease": True},
+            {"tag_name": "v9.0.0", "assets": self.ASSETS, "draft": True},
+            {"tag_name": "v1.0.9", "assets": self.ASSETS, "prerelease": False},
         ]
         response = io.BytesIO(json.dumps(releases).encode("utf-8"))
         with patch("unidor_pdfs.update_manager.urllib.request.urlopen", return_value=response):
@@ -92,8 +182,8 @@ class LatestReleaseTests(unittest.TestCase):
 
     def test_raises_when_no_official_release_is_available(self):
         releases = [
-            {"tag_name": "v1.0.9-beta", "assets": [], "prerelease": True},
-            {"tag_name": "v1.0.10", "assets": [], "draft": True},
+            {"tag_name": "v1.0.9-beta", "assets": self.ASSETS, "prerelease": True},
+            {"tag_name": "v1.0.10", "assets": self.ASSETS, "draft": True},
         ]
         response = io.BytesIO(json.dumps(releases).encode("utf-8"))
         with (
