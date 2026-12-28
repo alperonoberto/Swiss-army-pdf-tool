@@ -3,20 +3,26 @@ import json
 import os
 import platform
 import shutil
+import ssl
 import stat
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+import certifi
+
 from unidor_pdfs.version_utils import is_newer_version, is_stable_version
 
 
-GITHUB_REPO = "alperonoberto/unidor_pdfs"
+GITHUB_OWNER = "alperonoberto"
+# Si el repositorio cambia de nombre, GitHub redirige las consultas al nuevo.
+GITHUB_REPO = f"{GITHUB_OWNER}/Swiss-army-pdf-tool"
 MAX_UPDATE_SIZE = 512 * 1024 * 1024
 USER_AGENT = "UnidorPDFs-Updater"
 
@@ -33,13 +39,67 @@ class ReleaseAsset:
     digest: str | None
 
 
+def _open_url(request: urllib.request.Request, timeout: int):
+    try:
+        return urllib.request.urlopen(request, timeout=timeout)
+    except urllib.error.URLError as error:
+        if not isinstance(error.reason, ssl.SSLCertVerificationError):
+            raise
+    # Un certificado raíz caducado en el almacén de Windows puede invalidar una
+    # conexión correcta. Se verifica de nuevo, solo con los raíces de certifi.
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(cafile=certifi.where())
+    try:
+        return urllib.request.urlopen(request, timeout=timeout, context=context)
+    except urllib.error.URLError as error:
+        if not isinstance(error.reason, ssl.SSLCertVerificationError):
+            raise
+        raise urllib.error.URLError(
+            "No se pudo verificar el certificado de GitHub. Comprueba que la "
+            "fecha y la hora del equipo sean correctas y si un antivirus o un "
+            f"proxy inspecciona la conexión.\n\nDetalle: {error.reason}"
+        ) from error
+
+
+def _expected_asset_name(system: str | None = None, machine: str | None = None) -> str:
+    system_name = (system or platform.system()).casefold()
+    architecture = (machine or platform.machine()).casefold()
+    if system_name not in {"windows", "linux"}:
+        raise UpdateError("Las actualizaciones automáticas no están disponibles para este sistema.")
+    if architecture not in {"amd64", "x86_64", "x64"}:
+        raise UpdateError("Las actualizaciones automáticas solo están disponibles para x86-64.")
+    if system_name == "windows":
+        return "unir_pdfs-windows-amd64.exe"
+    return "unir_pdfs-linux-amd64"
+
+
+def _is_release_download_url(url: str) -> bool:
+    # Se comprueba el propietario y no el nombre del repositorio: al renombrarlo,
+    # GitHub cambia estas URL y las versiones instaladas dejaban de actualizarse.
+    parsed_url = urllib.parse.urlparse(url)
+    parts = parsed_url.path.split("/")
+    return (
+        parsed_url.scheme == "https"
+        and parsed_url.netloc == "github.com"
+        and len(parts) == 7
+        and all(part not in {"", ".", ".."} for part in parts[1:])
+        and parts[1].casefold() == GITHUB_OWNER
+        and parts[3:5] == ["releases", "download"]
+    )
+
+
 def latest_release() -> dict[str, Any]:
     url = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=100"
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=10) as response:
+    with _open_url(request, timeout=10) as response:
         releases = json.loads(response.read().decode("utf-8"))
     if not isinstance(releases, list):
         raise ValueError("La respuesta de GitHub no contiene una lista de versiones.")
+
+    try:
+        expected_name = _expected_asset_name()
+    except UpdateError:
+        expected_name = None
 
     latest = None
     for release in releases:
@@ -50,6 +110,11 @@ def latest_release() -> dict[str, Any]:
             or not isinstance(release.get("tag_name"), str)
             or not is_stable_version(release["tag_name"])
             or not isinstance(release.get("assets"), list)
+        ):
+            continue
+        # Los ejecutables tardan unos minutos en publicarse tras la release.
+        if expected_name is not None and not any(
+            asset.get("name") == expected_name for asset in release["assets"]
         ):
             continue
         if latest is None or is_newer_version(
@@ -67,30 +132,13 @@ def select_release_asset(
     system: str | None = None,
     machine: str | None = None,
 ) -> ReleaseAsset:
-    system_name = (system or platform.system()).casefold()
-    architecture = (machine or platform.machine()).casefold()
-    if system_name not in {"windows", "linux"}:
-        raise UpdateError("Las actualizaciones automáticas no están disponibles para este sistema.")
-    if architecture not in {"amd64", "x86_64", "x64"}:
-        raise UpdateError("Las actualizaciones automáticas solo están disponibles para x86-64.")
-
-    if system_name == "windows":
-        expected_name = "unir_pdfs-windows-amd64.exe"
-    else:
-        expected_name = "unir_pdfs-linux-amd64"
+    expected_name = _expected_asset_name(system, machine)
 
     for asset in release.get("assets", []):
         if asset.get("name") != expected_name:
             continue
         url = asset.get("browser_download_url", "")
-        parsed_url = urllib.parse.urlparse(url)
-        if (
-            parsed_url.scheme != "https"
-            or parsed_url.hostname != "github.com"
-            or not parsed_url.path.startswith(
-                f"/{GITHUB_REPO}/releases/download/"
-            )
-        ):
+        if not _is_release_download_url(url):
             raise UpdateError("La URL del archivo de actualización no es válida.")
         size = asset.get("size")
         if (
@@ -146,7 +194,7 @@ def download_update(
             headers={"User-Agent": USER_AGENT},
         )
         with os.fdopen(descriptor, "wb") as output:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with _open_url(request, timeout=30) as response:
                 while chunk := response.read(1024 * 1024):
                     downloaded += len(chunk)
                     if downloaded > MAX_UPDATE_SIZE:

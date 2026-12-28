@@ -22,7 +22,7 @@ Aplicación de escritorio para unir y comprimir archivos PDF, mejorar la nitidez
 
 ## Descargar y ejecutar
 
-1. Abre la página de [Releases](https://github.com/alperonoberto/unidor_pdfs/releases).
+1. Abre la página de [Releases](https://github.com/alperonoberto/Swiss-army-pdf-tool/releases).
 2. Descarga el archivo correspondiente a tu sistema:
    - Windows: `unir_pdfs-windows-amd64.exe`
    - Linux x86-64: `unir_pdfs-linux-amd64`
@@ -62,7 +62,7 @@ Al convertir varios PDF, se crea un único documento Markdown en el orden de la 
 
 Las versiones oficiales para Windows y Linux x86-64 comprueban si hay una actualización al iniciarse. Solo se ofrecen versiones estables; se omiten borradores y versiones preliminares, como `beta` o `rc`. Si hay una actualización disponible, puedes aceptar su descarga e instalación desde la aplicación. Se muestra el progreso y la aplicación se reinicia al finalizar.
 
-Para instalarla automáticamente, la aplicación necesita permiso de escritura en la carpeta donde se encuentra el ejecutable. También puedes descargar manualmente la versión más reciente desde [Releases](https://github.com/alperonoberto/unidor_pdfs/releases).
+Para instalarla automáticamente, la aplicación necesita permiso de escritura en la carpeta donde se encuentra el ejecutable. También puedes descargar manualmente la versión más reciente desde [Releases](https://github.com/alperonoberto/Swiss-army-pdf-tool/releases).
 
 ## Tecnologías
 
@@ -84,4 +84,4 @@ Las pruebas se ejecutan con `PYTHONPATH=src python -m unittest discover -s tests
 
 ## Contribuciones
 
-Las contribuciones son bienvenidas. Para informar de un error o proponer una mejora, abre un [Issue](https://github.com/alperonoberto/unidor_pdfs/issues) o envía un Pull Request.
+Las contribuciones son bienvenidas. Para informar de un error o proponer una mejora, abre un [Issue](https://github.com/alperonoberto/Swiss-army-pdf-tool/issues) o envía un Pull Request.
