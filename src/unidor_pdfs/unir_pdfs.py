@@ -6,6 +6,7 @@ import urllib.error
 from pathlib import Path
 import customtkinter as ctk
 from tkinter import PhotoImage, TclError
+from PIL import Image
 from tkinterdnd2 import DND_FILES, TkinterDnD
 import pymupdf
 from unidor_pdfs.app_version import APP_VERSION
@@ -15,6 +16,7 @@ from unidor_pdfs.markdown_converter import (
     convert_pdfs_to_markdown as convert_pdf_files_to_markdown,
 )
 from unidor_pdfs.pdf_sharpening import DEFAULT_SHARPENING_LEVEL, sharpen_pdfs
+from unidor_pdfs.tooltip import Tooltip
 from unidor_pdfs.version_utils import is_newer_version
 from unidor_pdfs.update_manager import (
     download_update,
@@ -34,6 +36,11 @@ def resource_path(relative_path):
     except Exception:
         base_path = os.path.abspath(".")
     return os.path.join(base_path, relative_path)
+
+def load_icon(name, height=18):
+    image = Image.open(resource_path(os.path.join("assets", "icons", f"{name}.png")))
+    width = round(height * image.width / image.height)
+    return ctk.CTkImage(image, size=(width, height))
 
 class PDFMergerApp:
     def __init__(self, root):
@@ -92,7 +99,8 @@ class PDFMergerApp:
         # --- BOTONERA ---
         self.btn_select = ctk.CTkButton(
             self.main_frame, 
-            text="+ Agregar PDFs", 
+            text="Agregar PDFs", 
+            image=load_icon("add"),
             font=ctk.CTkFont(size=13, weight="bold"),
             fg_color="#2563eb", hover_color="#1d4ed8",
             corner_radius=8, height=38,
@@ -103,31 +111,35 @@ class PDFMergerApp:
         # Fila de botones secundarios (Eliminar / Limpiar)
         self.sub_buttons_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
         self.sub_buttons_frame.pack(fill="x", pady=(0, 15))
+        self.sub_buttons_frame.grid_columnconfigure((0, 1), weight=1, uniform="fila")
 
         self.btn_remove = ctk.CTkButton(
             self.sub_buttons_frame, 
             text="Eliminar selección", 
+            image=load_icon("remove", 16),
             font=ctk.CTkFont(size=12),
             fg_color="#dc2626", hover_color="#b91c1c",
             corner_radius=8, height=32,
             command=self.remove_selected
         )
-        self.btn_remove.pack(side="left", fill="x", expand=True, padx=(0, 5))
+        self.btn_remove.grid(row=0, column=0, sticky="ew", padx=(0, 5))
 
         self.btn_clear = ctk.CTkButton(
             self.sub_buttons_frame, 
             text="Limpiar lista", 
+            image=load_icon("clear", 16),
             font=ctk.CTkFont(size=12),
             fg_color="#6b7280", hover_color="#4b5563",
             corner_radius=8, height=32,
             command=self.clear_list
         )
-        self.btn_clear.pack(side="right", fill="x", expand=True, padx=(5, 0))
+        self.btn_clear.grid(row=0, column=1, sticky="ew", padx=(5, 0))
 
         # Botón de acción principal (Procesar)
         self.btn_merge = ctk.CTkButton(
             self.main_frame, 
-            text="🚀 Procesar PDF(s)", 
+            text="Procesar PDF(s)", 
+            image=load_icon("process", 20),
             font=ctk.CTkFont(size=14, weight="bold"),
             fg_color="#16a34a", hover_color="#15803d",
             corner_radius=8, height=42,
@@ -138,10 +150,12 @@ class PDFMergerApp:
         # Fila de conversiones (Nitidez / Markdown)
         self.tools_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
         self.tools_frame.pack(fill="x", pady=(8, 0))
+        self.tools_frame.grid_columnconfigure((0, 1), weight=1, uniform="fila")
 
         self.btn_sharpen = ctk.CTkButton(
             self.tools_frame,
             text="Mejorar nitidez",
+            image=load_icon("sharpen"),
             font=ctk.CTkFont(size=13, weight="bold"),
             fg_color="#0f766e",
             hover_color="#115e59",
@@ -149,11 +163,12 @@ class PDFMergerApp:
             height=38,
             command=self.start_sharpening_workflow,
         )
-        self.btn_sharpen.pack(side="left", fill="x", expand=True, padx=(0, 5))
+        self.btn_sharpen.grid(row=0, column=0, sticky="ew", padx=(0, 5))
 
         self.btn_markdown = ctk.CTkButton(
             self.tools_frame,
             text="Convertir a Markdown",
+            image=load_icon("markdown", 16),
             font=ctk.CTkFont(size=13, weight="bold"),
             fg_color="#7c3aed",
             hover_color="#6d28d9",
@@ -161,7 +176,7 @@ class PDFMergerApp:
             height=38,
             command=self.start_markdown_workflow,
         )
-        self.btn_markdown.pack(side="right", fill="x", expand=True, padx=(5, 0))
+        self.btn_markdown.grid(row=0, column=1, sticky="ew", padx=(5, 0))
 
         self.version_label = ctk.CTkLabel(
             self.main_frame,
@@ -172,12 +187,49 @@ class PDFMergerApp:
         )
         self.version_label.pack(fill="x", pady=(8, 0))
 
+        self._add_tooltips()
+
         TkinterDnD.require(self.root)
         self._register_drop_target(self.main_frame)
 
         # Lanzar comprobación de actualizaciones automática en segundo plano al iniciar
         if APP_VERSION != "dev":
             threading.Thread(target=self.check_for_updates, daemon=True).start()
+
+    def _add_tooltips(self):
+        for button, text in (
+            (
+                self.btn_select,
+                "Elige uno o varios PDF desde el explorador. También puedes "
+                "arrastrarlos a la ventana.",
+            ),
+            (
+                self.btn_remove,
+                "Quita de la lista el PDF marcado; haz clic en uno para "
+                "marcarlo. El archivo no se borra del disco.",
+            ),
+            (
+                self.btn_clear,
+                "Quita todos los PDF de la lista. Los archivos no se borran "
+                "del disco.",
+            ),
+            (
+                self.btn_merge,
+                "Con un solo PDF, lo comprime. Con varios, los une en el orden "
+                "de la lista; arrástralos para cambiarlo.",
+            ),
+            (
+                self.btn_sharpen,
+                "Limpia el papel y hace más nítida la letra de PDF escaneados o "
+                "hechos con capturas. No cambia las fotos ni el texto digital.",
+            ),
+            (
+                self.btn_markdown,
+                "Crea un archivo .md con el texto, las tablas y las imágenes de "
+                "los PDF. No lee el texto de los escaneados sin OCR.",
+            ),
+        ):
+            Tooltip(button, text)
 
     def check_for_updates(self):
         """Consulta la API de GitHub para verificar si hay una nueva versión."""

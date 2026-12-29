@@ -17,6 +17,7 @@ Aplicación de escritorio para unir y comprimir archivos PDF, mejorar la nitidez
 - **Arrastrar varios PDF desde el escritorio** directamente a la ventana de la aplicación.
 - **Elegir la carpeta y el nombre del archivo de salida.** La extensión `.pdf` se añade automáticamente si hace falta y se pide confirmación antes de reemplazar un archivo existente.
 - **Indicador de progreso** durante el procesamiento y la descarga de actualizaciones.
+- **Ayudas en los botones:** mantén el ratón sobre un botón para ver qué hace y cómo usarlo.
 - **Interfaz adaptable** al modo claro u oscuro del sistema.
 - **Actualizaciones automáticas** en las versiones oficiales para Windows y Linux x86-64.
 
@@ -70,6 +71,7 @@ Para instalarla automáticamente, la aplicación necesita permiso de escritura e
 - [CustomTkinter](https://customtkinter.tomschimansky.com/) para la interfaz
 - [PyMuPDF](https://pymupdf.readthedocs.io/) para procesar y optimizar documentos PDF
 - [NumPy](https://numpy.org/) y [Pillow](https://python-pillow.org/) para mejorar la nitidez de los escaneos
+- Iconos de [Lucide](https://lucide.dev/) y [Markdown Mark](https://github.com/dcurtis/markdown-mark) ([licencias](assets/icons/LICENSE.txt))
 - [PyInstaller](https://pyinstaller.org/) para generar los ejecutables portables
 
 ## Desarrollo local
