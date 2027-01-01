@@ -27,8 +27,10 @@ Aplicación de escritorio para unir y comprimir archivos PDF, mejorar la nitidez
 
 1. Abre la página de [Releases](https://github.com/alperonoberto/unidor_pdfs/releases).
 2. Descarga el archivo correspondiente a tu sistema:
-   - Windows: `unir_pdfs-windows-amd64.exe`
-   - Linux x86-64: `unir_pdfs-linux-amd64`
+   - Windows de 64 bits (Intel o AMD): `unir_pdfs-windows-amd64.exe`
+   - Linux de 64 bits (Intel o AMD): `unir_pdfs-linux-amd64`
+
+   `amd64` es el nombre técnico de los 64 bits habituales (x86-64); no significa que sea solo para procesadores AMD.
 3. Ejecuta el archivo descargado. La aplicación es portable y no requiere una instalación tradicional.
 
 En Linux, dale antes permiso de ejecución:
