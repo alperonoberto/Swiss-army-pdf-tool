@@ -2,7 +2,10 @@
 
 Aplicación de escritorio para unir y comprimir archivos PDF, mejorar la nitidez de documentos escaneados o convertirlos a Markdown. Permite ordenar documentos antes de procesarlos y seleccionar dónde guardar el resultado.
 
-<img width="516" height="612" alt="screenshot_new" src="https://github.com/user-attachments/assets/52c21c28-a567-4645-8fed-2ad417a8a4ff" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/ventana-principal-oscuro.png">
+  <img width="520" alt="Ventana principal con tres PDF en la lista y la ayuda del botón Mejorar nitidez" src="docs/ventana-principal-claro.png">
+</picture>
 
 ## Funcionalidades
 
@@ -11,7 +14,6 @@ Aplicación de escritorio para unir y comprimir archivos PDF, mejorar la nitidez
 - **Convertir uno o varios PDF a Markdown**, intentando conservar títulos, texto, listas, tablas, enlaces, estilos e imágenes. Las imágenes se guardan en una carpeta junto al archivo `.md`.
 - **Mejorar la nitidez del texto** de PDF escaneados o hechos con capturas de pantalla, con tres filtros de umbral (*threshold*): suave, blanco y negro e intenso.
 - **Cuatro niveles de compresión:** sin compresión, baja, media y alta.
-- Los niveles comprimidos optimizan las imágenes incrustadas; la compresión alta puede reducir su resolución y calidad.
 - **Ordenar documentos** arrastrándolos en la lista antes de procesarlos.
 - **Añadir archivos desde el explorador integrado**, navegar por carpetas y seleccionar varios PDF.
 - **Arrastrar varios PDF desde el escritorio** directamente a la ventana de la aplicación.
@@ -23,11 +25,17 @@ Aplicación de escritorio para unir y comprimir archivos PDF, mejorar la nitidez
 
 ## Descargar y ejecutar
 
-1. Abre la página de [Releases](https://github.com/alperonoberto/Swiss-army-pdf-tool/releases).
+1. Abre la página de [Releases](https://github.com/alperonoberto/unidor_pdfs/releases).
 2. Descarga el archivo correspondiente a tu sistema:
    - Windows: `unir_pdfs-windows-amd64.exe`
    - Linux x86-64: `unir_pdfs-linux-amd64`
 3. Ejecuta el archivo descargado. La aplicación es portable y no requiere una instalación tradicional.
+
+En Linux, dale antes permiso de ejecución:
+
+```bash
+chmod +x unir_pdfs-linux-amd64
+```
 
 En Windows, SmartScreen puede mostrar un aviso al ejecutar un archivo descargado. Asegúrate de obtenerlo desde la página oficial de Releases antes de continuar.
 
@@ -42,6 +50,17 @@ En Windows, SmartScreen puede mostrar un aviso al ejecutar un archivo descargado
 Con un único archivo seleccionado, la aplicación genera una versión comprimida. Con varios archivos, los combina y optimiza en un solo PDF.
 
 Al convertir varios PDF, se crea un único documento Markdown en el orden de la lista. Las imágenes extraídas se guardan en una carpeta complementaria junto al `.md`. La detección de tablas, listas y encabezados es heurística y depende de la estructura del PDF; los documentos escaneados requieren OCR, que no está incluido.
+
+### Niveles de compresión
+
+Los niveles bajo, medio y alto vuelven a comprimir las imágenes del PDF y reducen la resolución de las que superan un límite. El texto digital no pierde calidad.
+
+| Nivel | Reduce las imágenes de más de | Resolución final | Calidad de imagen |
+| --- | --- | --- | --- |
+| **Sin compresión** | No las modifica | La original | La original |
+| **Baja** | 220 ppp | 180 ppp | 80 % |
+| **Media** (recomendada) | 160 ppp | 120 ppp | 65 % |
+| **Alta** | 150 ppp | 100 ppp | 45 % |
 
 ### Mejorar la nitidez de un escaneo
 
@@ -63,7 +82,16 @@ Al convertir varios PDF, se crea un único documento Markdown en el orden de la 
 
 Las versiones oficiales para Windows y Linux x86-64 comprueban si hay una actualización al iniciarse. Solo se ofrecen versiones estables; se omiten borradores y versiones preliminares, como `beta` o `rc`. Si hay una actualización disponible, puedes aceptar su descarga e instalación desde la aplicación. Se muestra el progreso y la aplicación se reinicia al finalizar.
 
-Para instalarla automáticamente, la aplicación necesita permiso de escritura en la carpeta donde se encuentra el ejecutable. También puedes descargar manualmente la versión más reciente desde [Releases](https://github.com/alperonoberto/Swiss-army-pdf-tool/releases).
+Para instalarla automáticamente, la aplicación necesita permiso de escritura en la carpeta donde se encuentra el ejecutable. También puedes descargar manualmente la versión más reciente desde [Releases](https://github.com/alperonoberto/unidor_pdfs/releases).
+
+### Si la actualización falla
+
+Descarga a mano la última versión desde [Releases](https://github.com/alperonoberto/unidor_pdfs/releases/latest) y sustituye el ejecutable. Es necesario en estos casos:
+
+- **Error de certificado (`certificate has expired`) en una versión anterior a la v1.1.6.1.** Suele deberse a certificados caducados que Windows conserva. Está corregido desde la v1.1.6.1, pero las versiones anteriores no pueden descargar la corrección por sí solas.
+- **Versiones anteriores a la v1.0.9.** No incluyen la instalación automática.
+
+Si el error de certificado aparece en la v1.1.6.1 o posterior, puede que un antivirus o un proxy esté interceptando la conexión.
 
 ## Tecnologías
 
@@ -76,14 +104,32 @@ Para instalarla automáticamente, la aplicación necesita permiso de escritura e
 
 ## Desarrollo local
 
-Instala las dependencias con `python -m pip install -r requirements.txt`. Desde la raíz del repositorio, ejecuta la aplicación con:
+Los ejecutables oficiales se generan con Python 3.11. Instala las dependencias:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Ejecuta la aplicación desde la raíz del repositorio. En Linux:
 
 ```bash
 PYTHONPATH=src python -m unidor_pdfs.unir_pdfs
 ```
 
-Las pruebas se ejecutan con `PYTHONPATH=src python -m unittest discover -s tests`.
+En Windows, con PowerShell:
+
+```powershell
+$env:PYTHONPATH = "src"; python -m unidor_pdfs.unir_pdfs
+```
+
+Para ejecutar las pruebas, instala antes `pytest`:
+
+```bash
+python -m pytest
+```
+
+Al publicar una release en GitHub, el flujo [`release.yml`](.github/workflows/release.yml) genera los ejecutables de Windows y Linux y los adjunta. La etiqueta de la release se usa como número de versión de la aplicación.
 
 ## Contribuciones
 
-Las contribuciones son bienvenidas. Para informar de un error o proponer una mejora, abre un [Issue](https://github.com/alperonoberto/Swiss-army-pdf-tool/issues) o envía un Pull Request.
+Las contribuciones son bienvenidas. Para informar de un error o proponer una mejora, abre un [Issue](https://github.com/alperonoberto/unidor_pdfs/issues) o envía un Pull Request.
